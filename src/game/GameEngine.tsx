@@ -9,9 +9,9 @@ import {
   OBSTACLE_SPEED,
   COLORS 
 } from './config';
-import { drawLanes } from './Lane';
+import { drawLane } from './Lane';
 import { drawBall } from './Ball';
-import { drawObstacle, checkCollision } from './Obstacle';
+import { drawObstacle, getObstacleRenderMetrics } from './Obstacle';
 import type { GameObject } from './types';
 
 const GameEngine = () => {
@@ -19,11 +19,12 @@ const GameEngine = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contextRef = useRef<CanvasRenderingContext2D | null>(null);
   const ballRef = useRef<GameObject>({
-    x: LANE_WIDTH + (LANE_WIDTH - BALL_SIZE) / 2,
-    y: CANVAS_HEIGHT - BALL_SIZE - 20, // Position from bottom
+    x: (CANVAS_WIDTH - BALL_SIZE) / 2,
+    y: CANVAS_HEIGHT - BALL_SIZE - 20,
     width: BALL_SIZE,
     height: BALL_SIZE,
-    lane: 1 // Start in middle lane
+    lane: 0,
+    velocityX: 0 // Add horizontal velocity for smooth movement
   });
   const obstaclesRef = useRef<GameObject[]>([]);
   const gameActiveRef = useRef(true);
@@ -49,62 +50,96 @@ const GameEngine = () => {
     const ball = ballRef.current;
     context.fillStyle = COLORS.background;
     context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    drawLanes(context);
+    drawLane(context);
     drawBall({ ctx: context, object: ball });
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      console.log('Key pressed:', event.key); // Debug log
-      
-      if (!gameActiveRef.current) {
-        console.log('Game not active, ignoring key press');
-        return;
-      }
+    const MOVEMENT_SPEED = 8;
+    const MAX_VELOCITY = 12;
 
-      // Prevent arrow keys from scrolling the page
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!gameActiveRef.current) return;
+      
       if (event.key.startsWith('Arrow')) {
         event.preventDefault();
+        
+        const ball = ballRef.current;
+        
+        switch (event.key) {
+          case 'ArrowLeft':
+            // Only move left if within lane boundaries
+            if (ball.x > (CANVAS_WIDTH - LANE_WIDTH) / 2) {
+              ball.velocityX = -MOVEMENT_SPEED;
+            }
+            break;
+          case 'ArrowRight':
+            // Only move right if within lane boundaries
+            if (ball.x < CANVAS_WIDTH - ball.width - (CANVAS_WIDTH - LANE_WIDTH) / 2) {
+              ball.velocityX = MOVEMENT_SPEED;
+            }
+            break;
+        }
       }
-      
-      const ball = ballRef.current;
-      console.log('Current ball position - lane:', ball.lane, 'x:', ball.x); // Debug log
-      
-      switch (event.key) {
-        case 'ArrowLeft':
-          if (ball.lane > 0) {
-            ball.lane--;
-            const newX = ball.lane * LANE_WIDTH + (LANE_WIDTH - ball.width) / 2;
-            console.log('Moving left to lane:', ball.lane, 'target X:', newX);
-          }
-          break;
-        case 'ArrowRight':
-          if (ball.lane < 2) {
-            ball.lane++;
-            const newX = ball.lane * LANE_WIDTH + (LANE_WIDTH - ball.width) / 2;
-            console.log('Moving right to lane:', ball.lane, 'target X:', newX);
-          }
-          break;
+    };
+    
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const ball = ballRef.current;
+        ball.velocityX = 0; // Stop movement when key is released
       }
     };
 
     // Game loop helper functions are now imported from separate files
 
     const spawnObstacle = () => {
-      const lane = Math.floor(Math.random() * 3);
+      // Calculate spawn boundaries within lane
+      const safeMargin = BALL_SIZE + 20; // Minimum space for ball to pass
+      const spawnWidth = LANE_WIDTH - safeMargin;
+      const centerX = CANVAS_WIDTH / 2;
+      
+      // Random position within lane boundaries
+      const maxOffset = (spawnWidth - OBSTACLE_WIDTH) / 2;
+      const randomOffset = (Math.random() * maxOffset * 2) - maxOffset; // Centered around lane
+      // Center obstacle in lane and add offset
+      const x = centerX + randomOffset;
+
+      // Occasionally spawn wider or narrower obstacles
+      const widthVariation = 0.8 + Math.random() * 0.3; // 80% to 110% of base width
+      const adjustedWidth = OBSTACLE_WIDTH * widthVariation;
+      
       obstaclesRef.current.push({
-        x: LANE_WIDTH * lane + (LANE_WIDTH - OBSTACLE_WIDTH) / 2,
+        x,
         y: -OBSTACLE_HEIGHT,
-        width: OBSTACLE_WIDTH,
+        width: adjustedWidth,
         height: OBSTACLE_HEIGHT,
-        lane
+        lane: 0,
+        velocityX: 0
       });
     };
 
     const checkCollision = (ball: GameObject, obstacle: GameObject) => {
+      // Get actual rendered position and size of obstacle accounting for perspective
+      const { x: obstacleX, width: obstacleWidth, y: obstacleY, height: obstacleHeight } = 
+        getObstacleRenderMetrics(obstacle);
+
+      // Add minimal padding for collision detection
+      const horizontalPadding = ball.width * 0.1; // 10% of ball width
+      const verticalPadding = ball.height * 0.05; // 5% of ball height
+
+      const ballLeft = ball.x + horizontalPadding;
+      const ballRight = ball.x + ball.width - horizontalPadding;
+      const ballTop = ball.y + verticalPadding;
+      const ballBottom = ball.y + ball.height - verticalPadding;
+
+      const obstacleLeft = obstacleX;
+      const obstacleRight = obstacleX + obstacleWidth;
+      const obstacleTop = obstacleY;
+      const obstacleBottom = obstacleY + obstacleHeight;
+
       return (
-        ball.x < obstacle.x + obstacle.width &&
-        ball.x + ball.width > obstacle.x &&
-        ball.y < obstacle.y + obstacle.height &&
-        ball.y + ball.height > obstacle.y
+        ballLeft < obstacleRight &&
+        ballRight > obstacleLeft &&
+        ballTop < obstacleBottom &&
+        ballBottom > obstacleTop
       );
     };
 
@@ -121,18 +156,21 @@ const GameEngine = () => {
       ctx.fillStyle = COLORS.background;
       ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-      // Draw lanes
-      drawLanes(ctx);
+      // Draw lane with 3D perspective
+      drawLane(ctx);
 
-      // Calculate target position based on current lane
-      const targetX = ball.lane * LANE_WIDTH + (LANE_WIDTH - ball.width) / 2;
-      const dx = targetX - ball.x;
-      
-      // Move ball if not at target position
-      if (Math.abs(dx) > 0.1) {
-        const speed = Math.min(Math.abs(dx) * 0.2, 10); // Smooth movement
-        ball.x += Math.sign(dx) * speed;
-        console.log('Moving ball - current X:', ball.x, 'target X:', targetX);
+      // Update ball position based on velocity
+      if (ball.velocityX !== 0) {
+        const newX = ball.x + ball.velocityX;
+        const minX = (CANVAS_WIDTH - LANE_WIDTH) / 2;
+        const maxX = CANVAS_WIDTH - ball.width - (CANVAS_WIDTH - LANE_WIDTH) / 2;
+        
+        // Keep ball within lane boundaries
+        if (newX >= minX && newX <= maxX) {
+          ball.x = newX;
+        } else {
+          ball.velocityX = 0; // Stop movement at boundaries
+        }
       }
 
       // Draw current state
@@ -146,11 +184,17 @@ const GameEngine = () => {
         lastObstacleTimeRef.current = timestamp;
       }
 
-      // Update and draw obstacles
+      // Update and draw obstacles with perspective
       obstaclesRef.current = obstaclesRef.current.filter(obstacle => {
-        obstacle.y += OBSTACLE_SPEED;
+        // Increase speed as obstacle moves down for perspective effect
+        const progress = obstacle.y / CANVAS_HEIGHT;
+        const currentSpeed = OBSTACLE_SPEED * (1 + progress * 0.5);
+        obstacle.y += currentSpeed;
+
+        // Draw obstacle
         drawObstacle({ ctx, object: obstacle });
 
+        // Check collision
         if (checkCollision(ball, obstacle)) {
           gameActiveRef.current = false;
           setGameOver(true);
@@ -166,7 +210,8 @@ const GameEngine = () => {
 
     // Set up event listeners and start the game loop
     document.addEventListener('keydown', handleKeyDown);
-    console.log('Added keydown event listener');
+    document.addEventListener('keyup', handleKeyUp);
+    console.log('Added keyboard event listeners');
     
     // Start game loop
     gameActiveRef.current = true;
@@ -175,6 +220,7 @@ const GameEngine = () => {
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keyup', handleKeyUp);
       if (requestRef.current) {
         cancelAnimationFrame(requestRef.current);
       }
