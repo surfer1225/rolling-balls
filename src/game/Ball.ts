@@ -1,39 +1,54 @@
-import { COLORS } from './config';
+import { COLORS, BALL_ROTATION_SPEED } from './config';
 import type { GameObjectProps } from './types';
 
-export const drawBall = ({ ctx, object: ball }: GameObjectProps) => {
-  // Ball shadow
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
-  ctx.shadowBlur = 15;
-  ctx.shadowOffsetY = 5;
+let rotation = 0;
 
-  // Main ball
-  ctx.fillStyle = COLORS.ball;
+export const drawBall = ({ ctx, object: ball }: GameObjectProps) => {
+  ctx.save();
+  
+  // Ball shadow on the ground
   ctx.beginPath();
-  ctx.arc(
+  ctx.ellipse(
     ball.x + ball.width / 2,
-    ball.y + ball.height / 2,
-    ball.width / 2,
+    ball.y + ball.height - 5,
+    ball.width / 3,
+    ball.width / 6,
+    0,
     0,
     Math.PI * 2
   );
+  ctx.fillStyle = COLORS.ball.shadow;
   ctx.fill();
 
-  // Ball highlight
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
-  ctx.fillStyle = COLORS.ballShine;
+  // Main ball with 3D effect
+  ctx.translate(ball.x + ball.width / 2, ball.y + ball.height / 2);
+  ctx.rotate(rotation);
+  
+  // Main circle
   ctx.beginPath();
-  ctx.arc(
-    ball.x + ball.width / 2 - 8,
-    ball.y + ball.height / 2 - 8,
-    8,
-    0,
-    Math.PI * 2
-  );
+  ctx.arc(0, 0, ball.width / 2, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.ball.main;
+  ctx.fill();
+
+  // Stripes for rotation visibility
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(0, 0, ball.width / 2, i * (Math.PI / 1.5), (i * (Math.PI / 1.5)) + Math.PI / 6);
+    ctx.strokeStyle = COLORS.ball.stripes;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  }
+
+  // Ball highlight
+  const highlightRadius = ball.width / 4;
+  ctx.beginPath();
+  ctx.arc(-highlightRadius/2, -highlightRadius/2, highlightRadius, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.ball.highlight;
+  ctx.globalAlpha = 0.4;
   ctx.fill();
   
   ctx.restore();
+
+  // Update rotation for next frame
+  rotation += BALL_ROTATION_SPEED * (Math.PI / 180);
 };

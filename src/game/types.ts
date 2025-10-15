@@ -4,6 +4,7 @@ export interface GameObject {
   width: number;
   height: number;
   lane: number;
+  velocityX: number;
 }
 
 export interface GameObjectProps {
